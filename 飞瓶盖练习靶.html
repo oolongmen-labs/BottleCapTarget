@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05080f">
+<title>飞瓶盖练习靶 · 厘米测距</title>
+<style>
+  :root{
+    --ink:#e9efff;
+    --dim:#8ea0c4;
+    --accent:#3ba7ff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;overflow:hidden;background:#05080f;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+  #stage{position:fixed;inset:0;display:block;background:#05080f}
+
+  /* ================= 顶部 HUD ================= */
+  .hud{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:flex-start;gap:12px;
+    padding:10px 14px 30px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(5,8,15,.9),rgba(5,8,15,.55) 50%,rgba(5,8,15,0))}
+  .readout{min-width:0}
+  .readout .line1{display:flex;align-items:baseline;gap:4px}
+  .readout .num{font-size:32px;font-weight:800;line-height:1;letter-spacing:-.5px;
+    font-variant-numeric:tabular-nums;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+  .readout .unit{font-size:13px;color:var(--dim);font-weight:600}
+  .readout .sub{font-size:12.5px;color:var(--dim);margin-top:5px;font-variant-numeric:tabular-nums}
+  .tools{margin-left:auto;display:flex;gap:8px;pointer-events:auto}
+  .btn{-webkit-appearance:none;appearance:none;border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.07);color:#dbe7ff;font-size:13px;padding:8px 13px;border-radius:11px;
+    font-family:inherit;cursor:pointer;backdrop-filter:blur(8px);white-space:nowrap}
+  .btn:active{background:rgba(255,255,255,.18)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#04121f;font-weight:700}
+  .btn.sm{padding:8px 11px;font-size:12.5px}
+
+  /* ================= 底部信息 ================= */
+  .foot{position:fixed;left:14px;right:14px;bottom:10px;z-index:5;pointer-events:none;
+    font-size:11.5px;line-height:1.65;color:rgba(160,180,215,.55);font-variant-numeric:tabular-nums}
+  .foot b{color:rgba(210,225,255,.8);font-weight:600}
+
+  /* ================= 首次提示 ================= */
+  .hint{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:6;
+    padding:9px 16px;border-radius:999px;font-size:13px;white-space:nowrap;
+    background:rgba(59,167,255,.16);border:1px solid rgba(59,167,255,.5);color:#d5eaff;
+    backdrop-filter:blur(8px);transition:opacity .5s,transform .5s;cursor:pointer}
+  .hint.hide{opacity:0;transform:translateX(-50%) translateY(-8px);pointer-events:none}
+
+  /* ================= 设置面板 ================= */
+  .scrim{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:14px;
+    background:rgba(2,5,10,.68);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  .scrim[hidden]{display:none}
+  .sheet{width:min(580px,100%);max-height:calc(100vh - 28px);overflow-y:auto;overscroll-behavior:contain;
+    background:linear-gradient(180deg,#101a2c,#0a1120);border:1px solid rgba(255,255,255,.1);
+    border-radius:18px;padding:16px 16px 10px;box-shadow:0 30px 90px rgba(0,0,0,.75);touch-action:pan-y}
+  .sheet h2{margin:0 0 4px;font-size:17px;letter-spacing:.5px}
+  .card{margin-top:11px;padding:12px;border-radius:14px;background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.07)}
+  .card h3{margin:0 0 8px;font-size:12.5px;font-weight:700;color:#a9c4ea;letter-spacing:.6px}
+  .detect{font-size:12px;line-height:1.75;color:#9fb2d4;margin:0;font-variant-numeric:tabular-nums}
+  .detect span{color:#dcE8ff}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{-webkit-appearance:none;appearance:none;font-family:inherit;cursor:pointer;
+    padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.05);color:#cfe0ff;font-size:13px}
+  .chip.on{background:rgba(59,167,255,.24);border-color:rgba(59,167,255,.85);color:#fff;font-weight:700}
+  .field{display:flex;align-items:center;gap:9px;margin-top:9px}
+  .field label{font-size:13px;color:var(--dim);white-space:nowrap}
+  input[type=number]{min-width:0;flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);
+    color:var(--ink);border-radius:10px;padding:8px 10px;font-size:14px;outline:none;font-family:inherit}
+  input[type=number]:focus{border-color:rgba(59,167,255,.7)}
+  input[type=range]{flex:1;accent-color:#3ba7ff;height:26px;min-width:80px}
+  input[type=checkbox]{width:19px;height:19px;accent-color:#3ba7ff;margin:0}
+  .unit{font-size:13px;color:var(--dim);min-width:38px;text-align:right}
+  .tip{margin:9px 0 0;font-size:11.5px;line-height:1.7;color:#8195b8}
+  .tip b{color:#bfd6ff}
+
+  /* 校准标尺 */
+  .barWrap{margin:4px 0 6px;padding:0 2px;display:flex;justify-content:center;overflow:hidden}
+  .bar{position:relative;height:30px;border-left:2px solid #3ba7ff;border-right:2px solid #3ba7ff;
+    background:linear-gradient(180deg,rgba(59,167,255,.16),rgba(59,167,255,.03))}
+  .bar .tk{position:absolute;top:0;width:1px;background:rgba(160,205,255,.5)}
+  .bar .tk.min{height:11px;background:rgba(160,205,255,.35)}
+  .bar .tk.maj{height:27px;background:rgba(190,220,255,.85)}
+  .barText{margin:2px 0 0;text-align:center;font-size:12px;color:#bfd6ff;font-variant-numeric:tabular-nums}
+
+  /* 免尺校准：瓶盖圆 */
+  .capWrap{display:flex;align-items:center;justify-content:center;min-height:74px;padding:6px 0 2px}
+  .capCircle{position:relative;width:60px;height:60px;border-radius:50%;
+    border:2px dashed rgba(59,167,255,.95);
+    background:radial-gradient(circle,rgba(59,167,255,.22),rgba(59,167,255,.05));
+    box-shadow:0 0 0 6px rgba(59,167,255,.06);transition:width .12s,height .12s}
+  .capCircle::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;
+    margin:-2.5px 0 0 -2.5px;border-radius:50%;background:rgba(170,215,255,.8)}
+  .capBtns{display:flex;gap:6px;margin-top:8px}
+  .capBtns .btn{flex:1;text-align:center;padding:9px 4px;font-size:13px}
+  .guess{margin:8px 0 0;font-size:12px;line-height:1.7;color:#9fb6d8}
+  .guess b{color:#d5e8ff}
+
+  .sheetFoot{display:flex;gap:9px;justify-content:space-between;margin-top:14px;padding-top:2px}
+
+  .toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:30;
+    padding:9px 16px;border-radius:999px;background:rgba(20,30,48,.95);border:1px solid rgba(255,255,255,.16);
+    font-size:13px;color:#dce8ff;opacity:0;transition:opacity .3s;pointer-events:none}
+  .toast.on{opacity:1}
+
+  /* ================= 自制确认弹窗 ================= */
+  .askScrim{position:fixed;inset:0;z-index:26;display:flex;align-items:center;justify-content:center;padding:20px;
+    background:rgba(2,5,10,.74);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+  .askScrim[hidden]{display:none}
+  .ask{width:min(400px,100%);background:linear-gradient(180deg,#111c2e,#0b1422);
+    border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px 16px 14px;
+    box-shadow:0 24px 70px rgba(0,0,0,.72)}
+  .ask h3{margin:0 0 8px;font-size:16px;letter-spacing:.5px}
+  .ask p{margin:0;font-size:13px;line-height:1.7;color:#9fb2d4}
+  .askBtns{display:flex;gap:9px;margin-top:16px}
+  .askBtns .btn{flex:1;padding:11px 8px;font-size:14px;text-align:center}
+
+  /* ================= 祝贺提示 ================= */
+  .cheer{position:fixed;left:50%;top:16%;z-index:8;text-align:center;pointer-events:none;
+    opacity:0;transform:translate(-50%,8px) scale(.92);
+    transition:opacity .3s ease,transform .35s cubic-bezier(.2,.9,.3,1.25)}
+  .cheer.on{opacity:1;transform:translate(-50%,0) scale(1)}
+  .cheer b{display:block;font-size:clamp(24px,5.4vmin,62px);line-height:1.12;font-weight:800;
+    letter-spacing:2px;color:#ffd469;
+    text-shadow:0 0 28px rgba(255,190,70,.5),0 3px 10px rgba(0,0,0,.78)}
+  .cheer i{display:block;margin-top:9px;font-style:normal;font-size:clamp(12px,2.1vmin,20px);
+    color:#d7e7ff;text-shadow:0 2px 8px rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
+  .cheer.first b{color:#7fd3ff;text-shadow:0 0 28px rgba(80,180,255,.5),0 3px 10px rgba(0,0,0,.78)}
+  .cheer.record b{color:#9dfa8c;text-shadow:0 0 28px rgba(120,250,120,.45),0 3px 10px rgba(0,0,0,.78)}
+  .cheer.miss b{font-size:clamp(15px,2.8vmin,30px);color:#ff9b9b;
+    text-shadow:0 2px 10px rgba(0,0,0,.8)}
+
+  /* ================= 小屏适配 ================= */
+  @media (max-width: 560px){
+    .hud{padding:8px 10px 22px;gap:8px}
+    .readout .num{font-size:24px}
+    .readout .sub{font-size:11.5px}
+    .tools{gap:6px}
+    .btn{padding:7px 10px;font-size:12px;border-radius:9px}
+    .hint{white-space:normal;max-width:calc(100% - 32px);text-align:center;font-size:12px;line-height:1.5}
+    .foot{font-size:10.5px;left:10px;right:10px}
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="hud">
+  <div class="readout">
+    <div class="line1"><span class="num" id="valNum">—</span><span class="unit">cm</span></div>
+    <div class="sub" id="valSub">点击靶面测量距离</div>
+  </div>
+  <div class="tools">
+    <button class="btn" id="btnUndo">撤销</button>
+    <button class="btn" id="btnFull">全屏</button>
+    <button class="btn" id="btnSet">设置</button>
+  </div>
+</div>
+
+<div class="hint" id="hint">首次使用：点「设置」，把圆圈调到和瓶盖一样大就行（不用尺子）</div>
+
+<div class="cheer" id="cheer"><b id="cheerMain"></b><i id="cheerSub"></i></div>
+
+<div class="foot">
+  <div id="footStats">还没有投掷记录</div>
+  <div id="footDetect">屏幕检测中…</div>
+</div>
+
+<div class="scrim" id="scrim" hidden>
+  <div class="sheet">
+    <h2>设置与校准</h2>
+    <p class="tip" style="margin-top:4px">浏览器读不到屏幕的物理尺寸（没有这个接口），所以尺寸只能“推测 + 校一下”。用瓶盖比一下最快，10 秒搞定，不需要尺子。</p>
+
+    <div class="card">
+      <h3>屏幕检测结果</h3>
+      <p class="detect" id="detectBox">—</p>
+    </div>
+
+    <div class="card">
+      <h3>① 屏幕尺寸（已自动推测，不对就点一下）</h3>
+      <div class="chips" id="diagChips"></div>
+      <div class="field">
+        <label>其他尺寸（英寸）</label>
+        <input id="diagCustom" type="number" inputmode="decimal" min="5" max="300" step="0.1" placeholder="如 86">
+        <span class="unit">inch</span>
+      </div>
+      <div class="field">
+        <label>用厘米输入</label>
+        <input id="diagCm" type="number" inputmode="decimal" min="20" max="400" step="0.1" placeholder="对角线，如 163.9">
+        <span class="unit">cm</span>
+        <button type="button" class="btn sm" id="diagCmApply">套用</button>
+      </div>
+      <p class="tip" id="diagCmTip">—</p>
+      <p class="guess" id="guessLine">—</p>
+    </div>
+
+    <div class="card">
+      <h3>② 免尺校准：拿瓶盖比一下（推荐）</h3>
+      <div class="capWrap"><div class="capCircle" id="capCircle"></div></div>
+      <p class="tip" id="capTip">把瓶盖贴在屏幕上，点下面的按钮，让圆圈刚好套住瓶盖。</p>
+      <div class="capBtns">
+        <button class="btn" id="capMinus5">小 5%</button>
+        <button class="btn" id="capMinus1">小 1%</button>
+        <button class="btn" id="capPlus1">大 1%</button>
+        <button class="btn" id="capPlus5">大 5%</button>
+      </div>
+      <div class="field">
+        <label>瓶盖直径</label>
+        <input id="capCm" type="number" inputmode="decimal" min="1" max="12" step="0.1">
+        <span class="unit">cm</span>
+      </div>
+      <p class="tip">没有瓶盖也可以用银行卡（宽 <b>8.56 cm</b>）、A4 纸短边（21 cm）或硬币，把上面的直径改成对应数值即可。</p>
+      <div class="capBtns"><button class="btn" id="capReset">恢复到按尺寸估算</button></div>
+    </div>
+
+    <div class="card">
+      <h3>③ 有直尺时可以更准（可选）</h3>
+      <div class="barWrap" id="barWrap"><div class="bar" id="bar"></div></div>
+      <p class="barText" id="barText">—</p>
+      <div class="field">
+        <label>缩放</label>
+        <input type="range" id="adjRange" min="0.60" max="1.60" step="0.005">
+        <span class="unit" id="adjVal">×1.00</span>
+      </div>
+      <div class="field">
+        <label>屏幕宽（cm）</label>
+        <input id="widthCm" type="number" inputmode="decimal" min="5" max="600" step="0.1" placeholder="可选，如 146.6（量可视区宽度）">
+        <span class="unit">cm</span>
+      </div>
+      <p class="tip">把直尺贴在屏幕上比对上面这条线，调到刚好等长；或直接填屏宽，数值会最准。</p>
+    </div>
+
+    <div class="card">
+      <h3>④ 靶盘大小（半径 = 中心到最外圈的距离）</h3>
+      <div class="chips" id="radiusChips"></div>
+      <div class="field">
+        <label>半径</label>
+        <input type="range" id="radiusRange" min="4" step="1">
+        <span class="unit" id="radiusVal">10 cm</span>
+      </div>
+      <p class="tip" id="diamTip">外径（直径）20 cm</p>
+      <div class="field">
+        <label>显示厘米刻度</label>
+        <input type="checkbox" id="rulerToggle">
+      </div>
+      <p class="tip">当前 1 cm ≈ <b id="ppcText">–</b> px</p>
+    </div>
+
+    <div class="card">
+      <h3>⑤ 调试</h3>
+      <div class="capBtns"><button class="btn" id="btnWipe">清除全部本地缓存</button></div>
+      <p class="tip">清掉本机保存的屏幕尺寸、校准系数、瓶盖直径、靶子设置，并清空本次打靶记录，页面回到刚打开时的估算状态。</p>
+    </div>
+
+    <div class="card">
+      <h3>⑥ 设置备份：导出 / 导入 JSON</h3>
+      <div class="capBtns">
+        <button class="btn" id="btnExport">导出设置为 JSON 文件</button>
+        <button class="btn" id="btnImport">从 JSON 文件导入</button>
+      </div>
+      <p class="tip">导出会把屏幕对角线、校准系数、瓶盖直径、靶盘半径、刻度开关一起存成 .json。换电脑、换浏览器或清过缓存后，点「从 JSON 文件导入」选那个文件，设置就全回来了。</p>
+      <p class="tip">打开页面时一直按缓存里的设置走；浏览器不允许网页自己读本地文件，所以想改用备份文件时，需要你点一下按钮选那个 json。</p>
+    </div>
+
+    <div class="sheetFoot">
+      <button class="btn" id="btnClear">清空记录</button>
+      <button class="btn primary" id="btnClose">完成</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<div class="askScrim" id="askScrim" hidden>
+  <div class="ask">
+    <h3 id="askTitle">—</h3>
+    <p id="askDesc"></p>
+    <div class="askBtns">
+      <button class="btn" id="askNo">取消</button>
+      <button class="btn primary" id="askYes">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  var $ = function(s){ return document.querySelector(s); };
+  var clamp = function(v,a,b){ return Math.min(b, Math.max(a, v)); };
+  var fmt = function(n){ var r = Math.round(n*10)/10; return (Math.abs(r - Math.round(r)) < 0.001) ? String(Math.round(r)) : r.toFixed(1); };
+
+  var cvs = $('#stage');
+  var ctx = cvs.getContext('2d');
+  var FONT_NUM = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace';
+
+  /* ============ 状态 ============ */
+  var ST = {
+    diagIn: 65,
+    widthCm: 0,          // 实测屏幕宽度（cm），0 = 未使用
+    adjust: 1,           // 微调系数（瓶盖比对 / 直尺校准都会调它）
+    capCm: 3,            // 比对参照物直径（cm），默认瓶盖
+    radiusCm: 10,        // 靶盘半径（cm），默认 10 → 外径 20cm
+    ruler: true,
+    hits: [],            // {x,y,d,score}  x,y 为相对中心的厘米坐标
+    calibrated: false,
+    W:0, H:0, DPR:1, cx:0, cy:0,
+    ppc: 37.8,           // 每厘米多少 CSS 像素
+    diagPx: 0, scrW: 0, scrH: 0,
+    maxRadiusCm: 20,
+    barCm: 10,
+    guessReason: ''
+  };
+  var ANIM = null;          // 点击涟漪
+  var PARTS = [];           // 祝贺彩片
+  var PART_T = 0;
+  var cheerTimer = null;
+
+  /* ============ 偏好存取 ============ */
+  var KEY = 'capTarget.v1';
+  var VER = 2;                 // 版本号：升到 2 之后半径默认改为 10cm，旧存档的半径不再沿用
+  function loadPrefs(){
+    try{
+      var p = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if(p && typeof p === 'object'){
+        if(p.diagIn > 0) ST.diagIn = p.diagIn;
+        if(p.widthCm >= 0) ST.widthCm = p.widthCm;
+        if(p.adjust > 0) ST.adjust = p.adjust;
+        if(p.capCm > 0) ST.capCm = p.capCm;
+        if(p.radiusCm > 0 && p.ver === VER) ST.radiusCm = p.radiusCm;
+        if(typeof p.ruler === 'boolean') ST.ruler = p.ruler;
+        if(p.calibrated) ST.calibrated = true;
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+  function savePrefs(){
+    try{
+      localStorage.setItem(KEY, JSON.stringify({
+        ver: VER,
+        diagIn: ST.diagIn, widthCm: ST.widthCm, adjust: ST.adjust, capCm: ST.capCm,
+        radiusCm: ST.radiusCm, ruler: ST.ruler, calibrated: ST.calibrated
+      }));
+    }catch(e){}
+  }
+
+  /* ============ 设置备份：导出 / 导入 JSON ============ */
+  function pad2(n){ return n < 10 ? '0' + n : String(n); }
+  function stamp(){
+    var d = new Date();
+    return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
+  }
+
+  function exportSettings(){
+    var wcm = ST.scrW / ST.ppc, hcm = ST.scrH / ST.ppc;
+    var payload = {
+      app: '飞瓶盖练习靶',
+      ver: VER,
+      exportedAt: new Date().toISOString(),
+      settings: {
+        diagIn: ST.diagIn,
+        widthCm: ST.widthCm,
+        adjust: ST.adjust,
+        capCm: ST.capCm,
+        radiusCm: ST.radiusCm,
+        ruler: ST.ruler,
+        calibrated: ST.calibrated
+      },
+      info: {
+        screenCss: ST.scrW + '×' + ST.scrH,
+        dpr: Math.round(ST.DPR * 100) / 100,
+        screenCm: fmt(wcm) + '×' + fmt(hcm) + ' cm',
+        pxPerCm: Math.round(ST.ppc * 100) / 100,
+        diagonalCm: fmt(Math.sqrt(wcm * wcm + hcm * hcm)),
+        diameterCm: fmt(ST.radiusCm * 2)
+      }
+    };
+    var name = '飞瓶盖靶-设置-' + stamp() + '.json';
+    var text = JSON.stringify(payload, null, 2);
+    try{
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function(){ URL.revokeObjectURL(url); if(a.parentNode) a.parentNode.removeChild(a); }, 2000);
+      toast('已导出：' + name);
+    }catch(e){
+      toast('这个浏览器不支持下载文件，请换 Chrome / Edge 打开后再导出');
+    }
+  }
+
+  function importSettingsFromFile(file){
+    if(!file) return;
+    var fr = new FileReader();
+    fr.onload = function(){
+      var data = null;
+      try{ data = JSON.parse(String(fr.result)); }catch(e){ data = null; }
+      if(!data){ toast('这个文件不是有效的 JSON'); return; }
+      var s = (data && data.settings && typeof data.settings === 'object') ? data.settings : data;
+      if(!applySettingsObject(s)){ toast('文件里没有可用的设置项'); return; }
+      toast('已导入设置：对角线 ' + fmt(ST.diagIn * 2.54) + ' cm，靶半径 ' + fmt(ST.radiusCm) + ' cm');
+    };
+    fr.onerror = function(){ toast('读取文件失败，请重试'); };
+    fr.readAsText(file);
+  }
+
+  function applySettingsObject(s){
+    if(!s || typeof s !== 'object') return false;
+    var n = 0, v;
+    v = parseFloat(s.diagIn);
+    if(isFinite(v) && v > 4 && v < 400){ ST.diagIn = v; ST.guessReason = '来自导入的设置'; n++; }
+    v = parseFloat(s.widthCm);
+    if(isFinite(v) && v >= 0){ ST.widthCm = clamp(v, 0, 600); n++; }
+    v = parseFloat(s.adjust);
+    if(isFinite(v) && v > 0){ ST.adjust = clamp(v, 0.55, 1.9); n++; }
+    v = parseFloat(s.capCm);
+    if(isFinite(v) && v > 0){ ST.capCm = clamp(v, 0.5, 30); n++; }
+    v = parseFloat(s.radiusCm);
+    if(isFinite(v) && v > 0){ ST.radiusCm = clamp(v, 4, 80); n++; }
+    if(typeof s.ruler === 'boolean') ST.ruler = s.ruler;
+    if(!n) return false;
+
+    ST.calibrated = true;
+    computePPC();
+    if(ST.radiusCm > ST.maxRadiusCm) ST.radiusCm = Math.max(4, Math.floor(ST.maxRadiusCm));
+
+    // 比例变了，本次投掷记录是按旧尺子量的，直接清掉
+    ST.hits.length = 0;
+    ANIM = null;
+    PARTS.length = 0;
+    updateHud(null);
+    updateFoot();
+    syncSheet();
+    draw();
+    savePrefs();
+    return true;
+  }
+
+  /* ============ 尺寸推测 ============
+     浏览器没有读取物理屏幕尺寸的接口，只能根据「原生像素数 + 宽高比」猜常见尺寸。
+     猜完再用瓶盖比对一下就准了。 */
+  function guessDiagonal(){
+    var nw = Math.round(ST.scrW * ST.DPR);
+    var nh = Math.round(ST.scrH * ST.DPR);
+    var L = Math.max(nw, nh), S = Math.min(nw, nh);
+    var ar = L / S;
+    var tag = nw + '×' + nh;
+    var list = [
+      { r: 16/9,  n: '16:9' },
+      { r: 16/10, n: '16:10' },
+      { r: 21/9,  n: '21:9' },
+      { r: 4/3,   n: '4:3'  },
+      { r: 3/2,   n: '3:2'  }
+    ];
+    var best = null, bestD = 1e9, i, d;
+    for(i = 0; i < list.length; i++){
+      d = Math.abs(ar - list[i].r) / list[i].r;
+      if(d < bestD){ bestD = d; best = list[i]; }
+    }
+    if(bestD > 0.12){ ST.guessReason = '比例不常见（' + tag + '）'; return 27; }
+
+    var r = best.r;
+    var name = tag;
+    if(Math.abs(r - 16/9) < 0.001){
+      if(L >= 3300){ ST.guessReason = '4K 16:9 大屏（' + name + '）'; return 75; }
+      if(L >= 2400){ ST.guessReason = '2K 16:9 大屏（' + name + '）'; return 65; }
+      if(L >= 1900){ ST.guessReason = '1080p 16:9 大屏（' + name + '）'; return 65; }
+      ST.guessReason = '小尺寸 16:9（' + name + '）'; return 43;
+    }
+    if(Math.abs(r - 16/10) < 0.001){
+      ST.guessReason = '16:10 笔记本 / 显示器（' + name + '）';
+      return L >= 2500 ? 27 : 15.6;
+    }
+    if(Math.abs(r - 21/9) < 0.001){
+      ST.guessReason = '21:9 带鱼屏（' + name + '）'; return 34;
+    }
+    if(Math.abs(r - 4/3) < 0.001){
+      ST.guessReason = '4:3 屏（' + name + '）'; return L >= 1900 ? 12.9 : 10.1;
+    }
+    ST.guessReason = '3:2 屏（' + name + '）';
+    return 12.9;
+  }
+
+  /* ============ 尺寸与换算 ============ */
+  function measure(){
+    var dpr = window.devicePixelRatio || 1;
+    ST.DPR = dpr;
+    ST.W = window.innerWidth;
+    ST.H = window.innerHeight;
+    cvs.width  = Math.max(1, Math.round(ST.W * dpr));
+    cvs.height = Math.max(1, Math.round(ST.H * dpr));
+    cvs.style.width  = ST.W + 'px';
+    cvs.style.height = ST.H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var sc = (typeof screen !== 'undefined' && screen.width) ? screen : null;
+    // 个别环境（无头浏览器、浏览器缩放、窗口大于报告分辨率）中 screen 不可靠，
+    // 取两者较大值，保证换算密度不会明显偏小
+    ST.scrW = sc ? Math.max(sc.width, ST.W) : ST.W;
+    ST.scrH = sc ? Math.max(sc.height, ST.H) : ST.H;
+    ST.diagPx = Math.sqrt(ST.scrW*ST.scrW + ST.scrH*ST.scrH);
+
+    ST.cx = ST.W / 2;
+    ST.cy = ST.H / 2;
+    computePPC();
+  }
+
+  function computePPC(){
+    var base;
+    if(ST.widthCm > 1){
+      base = ST.scrW / ST.widthCm;               // 由实测宽度反推
+    }else{
+      base = ST.diagPx / (ST.diagIn * 2.54);     // 由对角尺寸估算
+    }
+    var ppc = base * ST.adjust;
+    if(!isFinite(ppc) || ppc <= 0) ppc = 37.8;
+    ST.ppc = clamp(ppc, 2, 500);
+
+    // 画布能容纳的最大半径（留 0.8cm 边距）
+    var fit = Math.min(ST.W, ST.H) / 2 / ST.ppc - 0.8;
+    ST.maxRadiusCm = clamp(fit, 4, 80);
+    if(ST.radiusCm > ST.maxRadiusCm){
+      ST.radiusCm = Math.max(4, Math.floor(ST.maxRadiusCm));
+    }
+  }
+
+  /* ============ 绘制 ============ */
+  function draw(){
+    var W = ST.W, H = ST.H, cx = ST.cx, cy = ST.cy;
+    var g = ctx.createRadialGradient(cx, cy, Math.min(W,H)*0.12, cx, cy, Math.max(W,H)*0.8);
+    g.addColorStop(0, '#111c31');
+    g.addColorStop(0.55, '#0a1120');
+    g.addColorStop(1, '#05080f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    if(ST.ruler) drawGrid();
+    drawAxes();
+    drawTarget();
+    drawHits();
+    drawCenter();
+    stepAnim();
+  }
+
+  function drawGrid(){
+    var W = ST.W, H = ST.H, cx = ST.cx, cy = ST.cy, ppc = ST.ppc, i, dx, xs, ys, k;
+    ctx.save();
+    ctx.lineWidth = 1;
+    for(i = 1; i < 400; i++){
+      dx = i * ppc;
+      if(cx + dx > W && cx - dx < 0) break;
+      ctx.strokeStyle = (i % 5 === 0) ? 'rgba(140,175,230,.16)' : 'rgba(120,155,205,.07)';
+      xs = [cx + dx, cx - dx];
+      for(k = 0; k < 2; k++){
+        if(xs[k] >= 0 && xs[k] <= W){
+          ctx.beginPath();
+          ctx.moveTo(Math.round(xs[k]) + 0.5, 0);
+          ctx.lineTo(Math.round(xs[k]) + 0.5, H);
+          ctx.stroke();
+        }
+      }
+      ys = [cy + dx, cy - dx];
+      for(k = 0; k < 2; k++){
+        if(ys[k] >= 0 && ys[k] <= H){
+          ctx.beginPath();
+          ctx.moveTo(0, Math.round(ys[k]) + 0.5);
+          ctx.lineTo(W, Math.round(ys[k]) + 0.5);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawAxes(){
+    var W = ST.W, H = ST.H, cx = ST.cx, cy = ST.cy, ppc = ST.ppc;
+    var fs = clamp(Math.round(ppc * 0.85), 11, 16), i, d, okL, okR, okU, okD;
+
+    ctx.save();
+    ctx.setLineDash([4, 10]);
+    ctx.strokeStyle = 'rgba(130,180,255,.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '600 ' + fs + 'px ' + FONT_NUM;
+    ctx.fillStyle = 'rgba(195,215,250,.6)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 靶子覆盖的范围内不再画数字，避免刻度被环带“切掉”显得杂乱
+    var labelFrom = ST.radiusCm + 2;
+
+    for(i = 5; i < 400; i += 5){
+      d = i * ppc;
+      okR = (cx + d) < W - 6;
+      okL = (cx - d) > 6;
+      okD = (cy + d) < H - 6;
+      okU = (cy - d) > 6;
+      if(!okR && !okL && !okD && !okU) break;
+      var withLabel = i >= labelFrom;
+      if(okR){ tick(cx + d, cy, true); if(withLabel) ctx.fillText(i, cx + d, cy + fs * 1.15); }
+      if(okL){ tick(cx - d, cy, true); if(withLabel) ctx.fillText(i, cx - d, cy + fs * 1.15); }
+      ctx.textAlign = 'left';
+      if(okD){ tick(cx, cy + d, false); if(withLabel) ctx.fillText(i, cx + fs * 0.9, cy + d); }
+      if(okU){ tick(cx, cy - d, false); if(withLabel) ctx.fillText(i, cx + fs * 0.9, cy - d); }
+      ctx.textAlign = 'center';
+    }
+    ctx.restore();
+
+    function tick(x, y, horizontal){
+      ctx.strokeStyle = 'rgba(195,215,250,.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if(horizontal){ ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5); }
+      else { ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); }
+      ctx.stroke();
+    }
+  }
+
+  function drawTarget(){
+    var cx = ST.cx, cy = ST.cy, ppc = ST.ppc;
+    var R = ST.radiusCm * ppc;
+    if(!(R > 6)) return;
+
+    var frac  = [0.20, 0.40, 0.60, 0.80, 1.00];
+    var fills = ['#f5c14a', '#e5484d', '#f2f6fb', '#e5484d', '#f2f6fb'];
+    var scores = [10, 9, 8, 7, 6];
+    var inkC  = ['#2a2210', '#ffffff', '#222a3a', '#ffffff', '#222a3a'];
+    var i, r, fs;
+
+    // 先铺大圈，再叠小圈，形成同心环带
+    for(i = frac.length - 1; i >= 0; i--){
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * frac[i], 0, Math.PI * 2);
+      ctx.fillStyle = fills[i];
+      ctx.fill();
+    }
+
+    // 环线
+    ctx.strokeStyle = 'rgba(8,12,22,.62)';
+    ctx.lineWidth = Math.max(1.2, ppc * 0.055);
+    for(i = 0; i < frac.length; i++){
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * frac[i], 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 外圈加亮
+    ctx.strokeStyle = 'rgba(255,255,255,.5)';
+    ctx.lineWidth = Math.max(2, ppc * 0.08);
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 分数（每个环带斜上方 45°，靶心数字外移并缩小，避开中心十字）
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for(i = 0; i < 5; i++){
+      var inner = (i === 0) ? 0 : frac[i - 1];
+      r = (i === 0) ? R * 0.15 : R * (inner + frac[i]) / 2;
+      var ang = -Math.PI / 4;
+      fs = (i === 0) ? clamp(R * 0.105, 11, 30) : clamp(R * 0.15, 13, 48);
+      ctx.font = '800 ' + fs + 'px ' + FONT_NUM;
+      ctx.fillStyle = inkC[i];
+      ctx.fillText(String(scores[i]), cx + r * Math.cos(ang), cy + r * Math.sin(ang));
+    }
+
+    // 靶盘尺寸说明：半径与外径（直径）分开写，避免把外径读成半径
+    // 右对齐放在中轴左侧，避开轴线右侧的纵向厘米刻度数字
+    var capY = cy + R + Math.min(fs * 1.05, 24);
+    if(capY < ST.H - 6){
+      ctx.font = '600 ' + clamp(Math.round(ppc*0.75), 11, 14) + 'px ' + FONT_NUM;
+      ctx.fillStyle = 'rgba(180,200,235,.5)';
+      ctx.textAlign = 'right';
+      ctx.fillText('半径 ' + fmt(ST.radiusCm) + ' cm · 外径 ' + fmt(ST.radiusCm * 2) + ' cm', cx - 8, capY);
+      ctx.textAlign = 'center';
+    }
+  }
+
+  function drawHits(){
+    var list = ST.hits, n = list.length, i, h, isLast, x, y, front, a;
+    for(i = 0; i < n; i++){
+      h = list[i];
+      isLast = (i === n - 1);
+      front = n - i;
+      if(!isLast && front > 14) continue;
+      x = ST.cx + h.x * ST.ppc;
+      y = ST.cy + h.y * ST.ppc;
+      a = isLast ? 1 : clamp(0.5 - front * 0.03, 0.12, 0.5);
+
+      ctx.beginPath();
+      ctx.arc(x, y, isLast ? 7 : 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = h.score ? 'rgba(59,167,255,' + a + ')' : 'rgba(255,110,110,' + a + ')';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255,255,255,' + (a * 0.85) + ')';
+      ctx.stroke();
+
+      if(isLast){
+        ctx.setLineDash([5, 7]);
+        ctx.beginPath();
+        ctx.arc(ST.cx, ST.cy, h.d * ST.ppc, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(59,167,255,.55)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.moveTo(ST.cx, ST.cy);
+        ctx.lineTo(x, y);
+        ctx.strokeStyle = 'rgba(59,167,255,.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        pill(h.d.toFixed(1) + ' cm', x, y);
+      }
+    }
+  }
+
+  function pill(text, x, y){
+    var fs = clamp(Math.round(ST.ppc * 0.85), 13, 22);
+    ctx.font = '700 ' + fs + 'px ' + FONT_NUM;
+    var w = ctx.measureText(text).width + fs * 1.0;
+    var h = fs * 1.75;
+    var bx = x + fs * 1.0;
+    var by = y - h / 2;
+    if(bx + w > ST.W - 4) bx = x - w - fs * 1.0;
+    bx = clamp(bx, 4, Math.max(4, ST.W - w - 4));
+    by = clamp(by, 4, Math.max(4, ST.H - h - 4));
+
+    ctx.beginPath();
+    roundRect(bx, by, w, h, h / 2);
+    ctx.fillStyle = 'rgba(6,10,20,.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(59,167,255,.65)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2f1ff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + w / 2, by + h / 2 + 0.5);
+  }
+
+  function roundRect(x, y, w, h, r){
+    if(typeof ctx.roundRect === 'function'){
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawCenter(){
+    var cx = ST.cx, cy = ST.cy;
+    var L = Math.min(18, ST.ppc * 0.7);
+    ctx.strokeStyle = 'rgba(255,255,255,.82)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(cx - L, cy); ctx.lineTo(cx + L, cy);
+    ctx.moveTo(cx, cy - L); ctx.lineTo(cx, cy + L);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+  }
+
+  function stepAnim(){
+    var need = false;
+
+    if(ANIM){
+      var e = (performance.now() - ANIM.t0) / 900;
+      if(e >= 1){
+        ANIM = null;
+      }else{
+        var r = 6 + e * ST.ppc * 3.5;
+        ctx.beginPath();
+        ctx.arc(ANIM.x, ANIM.y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(59,167,255,' + (0.85 * (1 - e)) + ')';
+        ctx.lineWidth = 2 + 2 * (1 - e);
+        ctx.stroke();
+        need = true;
+      }
+    }
+
+    if(PARTS.length){
+      var now = performance.now();
+      var dt = Math.min(0.05, Math.max(0, (now - PART_T) / 1000));
+      PART_T = now;
+      for(var i = PARTS.length - 1; i >= 0; i--){
+        var p = PARTS[i];
+        p.life += dt;
+        if(p.life >= p.ttl){ PARTS.splice(i, 1); continue; }
+        p.vy += 950 * dt;
+        p.vx *= 0.985;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+        var fade = Math.max(0, Math.min(1, (p.ttl - p.life) / (p.ttl * 0.35)));
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 1.7);
+        ctx.restore();
+      }
+      need = true;
+    }
+
+    if(need) requestAnimationFrame(draw);
+  }
+
+  /* 彩片爆开 */
+  function burst(x, y, count, colors){
+    for(var i = 0; i < count; i++){
+      var a = Math.random() * Math.PI * 2;
+      var v = 110 + Math.random() * 380;
+      PARTS.push({
+        x: x, y: y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - 150,
+        s: 3 + Math.random() * 4,
+        rot: Math.random() * Math.PI,
+        vr: (Math.random() - 0.5) * 9,
+        c: colors[(Math.random() * colors.length) | 0],
+        life: 0,
+        ttl: 1.1 + Math.random() * 0.8
+      });
+    }
+    if(PARTS.length > 180) PARTS.splice(0, PARTS.length - 180);
+    PART_T = performance.now();
+    requestAnimationFrame(draw);
+  }
+
+  /* 祝贺条 */
+  function cheer(kind, main, sub){
+    var el = $('#cheer');
+    el.className = 'cheer';                       // 先复位，保证动画每次都能重播
+    void el.offsetWidth;
+    $('#cheerMain').textContent = main;
+    $('#cheerSub').textContent = sub || '';
+    el.className = 'cheer on ' + kind;
+    clearTimeout(cheerTimer);
+    cheerTimer = setTimeout(function(){ el.classList.remove('on'); }, kind === 'miss' ? 1100 : 2100);
+  }
+
+  function hideCheer(){
+    clearTimeout(cheerTimer);
+    $('#cheer').classList.remove('on');
+  }
+
+  /* ============ 投掷 ============ */
+  function handleTap(px, py){
+    hideHint();
+    var dx = (px - ST.cx) / ST.ppc;
+    var dy = (py - ST.cy) / ST.ppc;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    var ratio = d / ST.radiusCm;
+    var score = 0;
+    if(ratio <= 0.20) score = 10;
+    else if(ratio <= 0.40) score = 9;
+    else if(ratio <= 0.60) score = 8;
+    else if(ratio <= 0.80) score = 7;
+    else if(ratio <= 1.00) score = 6;
+
+    // 投掷前的战绩：是否已上过靶、最近的最好成绩
+    var hasOnTarget = false, best = Infinity, i;
+    for(i = 0; i < ST.hits.length; i++){
+      if(ST.hits[i].score > 0) hasOnTarget = true;
+      if(ST.hits[i].d < best) best = ST.hits[i].d;
+    }
+
+    var hit = { x: dx, y: dy, d: d, score: score, t: Date.now() };
+    ST.hits.push(hit);
+    if(ST.hits.length > 60) ST.hits.shift();
+
+    updateHud(hit);
+    updateFoot();
+    ANIM = { x: px, y: py, t0: performance.now() };
+
+    // ---- 祝贺判定 ----
+    var txt = d.toFixed(1);
+    var bullCm = Math.min(2, ST.radiusCm * 0.14);   // 极近中心才算“正中靶心”
+    var kind = '', main = '', sub = '', colors = null, cnt = 0;
+
+    if(d <= bullCm){
+      kind = 'bull'; main = '正中靶心！'; sub = '10 分 · 距中心 ' + txt + ' cm';
+      colors = ['#ffd469', '#ffb02e', '#ffffff', '#ffe9a8']; cnt = 70;
+    }else if(score > 0 && !hasOnTarget){
+      kind = 'first'; main = '首次上靶！'; sub = '距中心 ' + txt + ' cm · ' + score + ' 分';
+      colors = ['#8ef0c4', '#3adf9a', '#ffffff', '#c9f7ff']; cnt = 44;
+    }else if(score > 0 && best < Infinity && d < best - 0.05){
+      kind = 'record'; main = '新纪录！';
+      sub = txt + ' cm，比 ' + best.toFixed(1) + ' cm 近了 ' + (best - d).toFixed(1) + ' cm';
+      colors = ['#9dfa8c', '#4ade80', '#ffffff', '#e6ffd6']; cnt = 56;
+    }else if(score === 10){
+      kind = 'bull'; main = '10 分圈！'; sub = '距中心 ' + txt + ' cm';
+      colors = ['#ffd469', '#ffe9a8', '#ffffff']; cnt = 26;
+    }else if(score === 0){
+      kind = 'miss'; main = '脱靶 ' + txt + ' cm';
+      sub = '超出靶面 ' + (d - ST.radiusCm).toFixed(1) + ' cm，再来一个';
+    }
+
+    if(kind){
+      cheer(kind, main, sub);
+      if(colors) burst(px, py, cnt, colors);
+    }else{
+      hideCheer();       // 普通命中：收起上一条，避免残留旧祝贺
+    }
+
+    draw();
+    try{ if(navigator.vibrate) navigator.vibrate(score ? 18 : [10, 40, 10]); }catch(e){}
+  }
+
+  function updateHud(hit){
+    var numEl = $('#valNum'), subEl = $('#valSub');
+    if(!hit){
+      numEl.textContent = '—';
+      numEl.style.color = '#e9efff';
+      subEl.textContent = '点击靶面测量距离';
+      return;
+    }
+    numEl.textContent = hit.d < 100 ? hit.d.toFixed(1) : hit.d.toFixed(0);
+    numEl.style.color = hit.score >= 9 ? '#ffd479' : (hit.score ? '#7fd3ff' : '#ff8b8b');
+    subEl.textContent = (hit.score ? hit.score + ' 分' : '脱靶') + ' · 靶半径 ' + fmt(ST.radiusCm) + ' cm';
+  }
+
+  function updateFoot(){
+    var wcm = ST.scrW / ST.ppc, hcm = ST.scrH / ST.ppc;
+    var okCal = (Math.abs(ST.adjust - 1) > 0.004) || ST.widthCm > 1;
+    $('#footDetect').textContent =
+      '屏幕 ' + ST.scrW + '×' + ST.scrH + ' CSS px · DPR ' + (Math.round(ST.DPR * 100) / 100) +
+      ' · 1 cm ≈ ' + ST.ppc.toFixed(1) + ' px · 屏幕约 ' + fmt(wcm) + '×' + fmt(hcm) + ' cm' +
+      (okCal ? ' · 已校准' : ' · 未校准（点「设置」用瓶盖对一下）');
+
+    var n = ST.hits.length;
+    if(!n){ $('#footStats').textContent = '还没有投掷记录'; return; }
+    var inCnt = 0, sum = 0, best = Infinity, i;
+    for(i = 0; i < n; i++){
+      sum += ST.hits[i].d;
+      if(ST.hits[i].score > 0) inCnt++;
+      if(ST.hits[i].d < best) best = ST.hits[i].d;
+    }
+    $('#footStats').innerHTML = '投掷 <b>' + n + '</b> 次 · 上靶 <b>' + inCnt + '</b> 次 · 平均 <b>' +
+      (sum / n).toFixed(1) + '</b> cm · 最佳 <b>' + best.toFixed(1) + '</b> cm';
+  }
+
+  /* ============ 设置面板 ============ */
+  var DIAG_SIZES = [13.3, 15.6, 21.5, 27, 32, 43, 55, 65, 75, 86];
+
+  function buildChips(){
+    var box = $('#diagChips');
+    box.innerHTML = '';
+    DIAG_SIZES.forEach(function(sz){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (Math.abs(sz - ST.diagIn) < 0.01 ? ' on' : '');
+      b.textContent = sz + '"';
+      b.setAttribute('data-size', sz);
+      b.addEventListener('click', function(){
+        ST.diagIn = sz;
+        ST.widthCm = 0;
+        ST.adjust = 1;          // 换了尺寸，之前的微调作废
+        $('#widthCm').value = '';
+        refresh(true);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /* ============ 靶盘半径：常用尺寸快捷按钮 ============ */
+  var R_PRESETS = [5, 8, 10, 12, 15, 20, 25, 30];
+
+  function buildRadiusChips(){
+    var box = $('#radiusChips');
+    if(!box) return;
+    var maxR = Math.max(4, Math.floor(ST.maxRadiusCm));
+    var list = [], i;
+    for(i = 0; i < R_PRESETS.length; i++){
+      if(R_PRESETS[i] <= maxR) list.push(R_PRESETS[i]);
+    }
+    // 当前值如果不是预设（例如被屏幕上限夹成 9cm），补一个按钮，保证"自己那一档"永远点得到
+    var has = false;
+    for(i = 0; i < list.length; i++){
+      if(Math.abs(list[i] - ST.radiusCm) < 0.5){ has = true; break; }
+    }
+    if(!has){ list.push(Math.round(ST.radiusCm * 10) / 10); list.sort(function(a, b){ return a - b; }); }
+
+    box.innerHTML = '';
+    list.forEach(function(v){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.setAttribute('data-r', v);
+      b.textContent = fmt(v) + ' cm';
+      b.addEventListener('click', function(){ setRadius(v); });
+      box.appendChild(b);
+    });
+  }
+
+  function paintRadiusUI(){
+    $('#radiusRange').value = ST.radiusCm;
+    $('#radiusVal').textContent = fmt(ST.radiusCm) + ' cm';
+    $('#diamTip').textContent = '外径（直径）' + fmt(ST.radiusCm * 2) + ' cm　·　屏幕上直径约 ' +
+      Math.round(ST.radiusCm * 2 * ST.ppc) + ' px　·　本屏最多 ' + fmt(Math.floor(ST.maxRadiusCm)) + ' cm';
+    var chips = $('#radiusChips').children, i, b, r;
+    for(i = 0; i < chips.length; i++){
+      b = chips[i];
+      r = parseFloat(b.getAttribute('data-r'));
+      b.className = 'chip' + (Math.abs(r - ST.radiusCm) < 0.5 ? ' on' : '');
+    }
+  }
+
+  function setRadius(v){
+    ST.radiusCm = clamp(v, 4, Math.max(4, Math.floor(ST.maxRadiusCm)));
+    paintRadiusUI();
+    updateHud(ST.hits.length ? ST.hits[ST.hits.length - 1] : null);
+    draw();
+    updateFoot();
+    savePrefs();
+  }
+
+  function buildBar(){
+    var wrap = $('#barWrap'), bar = $('#bar');
+    var avail = Math.max(120, wrap.clientWidth - 16);
+    var cands = [10, 8.56, 5, 2.54, 1];
+    var bc = null, i;
+    for(i = 0; i < cands.length; i++){
+      if(cands[i] * ST.ppc <= avail){ bc = cands[i]; break; }
+    }
+    if(!bc) bc = avail / ST.ppc;
+    ST.barCm = bc;
+
+    bar.style.width = (bc * ST.ppc).toFixed(1) + 'px';
+    bar.innerHTML = '';
+    var half = Math.round(bc * 2);
+    for(i = 1; i < half; i++){
+      var t = document.createElement('span');
+      t.className = 'tk ' + (i % 2 === 0 ? 'maj' : 'min');
+      t.style.left = (i * bc * ST.ppc / half).toFixed(1) + 'px';
+      bar.appendChild(t);
+    }
+    var label = (Math.abs(bc - 8.56) < 0.01) ? '8.56 厘米（银行卡宽度）' : (fmt(bc) + ' 厘米');
+    $('#barText').textContent = '这条线应等于 ' + label;
+    $('#ppcText').textContent = ST.ppc.toFixed(2);
+  }
+
+  function syncSheet(){
+    buildChips();
+    var hasChip = false;
+    for(var ci = 0; ci < DIAG_SIZES.length; ci++){
+      if(Math.abs(DIAG_SIZES[ci] - ST.diagIn) < 0.01){ hasChip = true; break; }
+    }
+    $('#diagCustom').value = hasChip ? '' : ST.diagIn;
+    var w0 = ST.scrW / ST.ppc, h0 = ST.scrH / ST.ppc;
+    var diagCmShow = Math.sqrt(w0 * w0 + h0 * h0);
+    $('#diagCm').value = Math.round(diagCmShow * 10) / 10;
+    $('#diagCmTip').innerHTML = '当前换算结果：屏幕约 <b>' + fmt(w0) + '×' + fmt(h0) + ' cm</b>，对角线 <b>' +
+      fmt(diagCmShow) + ' cm</b>。量好厘米数直接填上面，点「套用」即可。';
+    $('#widthCm').value = ST.widthCm > 1 ? ST.widthCm : '';
+    $('#adjRange').value = ST.adjust;
+    $('#adjVal').textContent = '×' + ST.adjust.toFixed(2);
+    $('#rulerToggle').checked = ST.ruler;
+    $('#capCm').value = ST.capCm;
+    $('#radiusRange').max = Math.max(4, Math.floor(ST.maxRadiusCm));
+    buildRadiusChips();
+    paintRadiusUI();
+
+    var wcm = ST.scrW / ST.ppc, hcm = ST.scrH / ST.ppc;
+    var calibrated = (Math.abs(ST.adjust - 1) > 0.004) || ST.widthCm > 1;
+    $('#detectBox').innerHTML =
+      '屏幕：<span>' + ST.scrW + '×' + ST.scrH + '</span> CSS px（原生 ' + Math.round(ST.scrW * ST.DPR) +
+        '×' + Math.round(ST.scrH * ST.DPR) + ' px，DPR ' + (Math.round(ST.DPR * 100) / 100) + '）<br>' +
+      '宽高比：<span>' + (Math.max(ST.scrW, ST.scrH) / Math.min(ST.scrW, ST.scrH)).toFixed(2) +
+        '</span>　·　对角线 <span>' + Math.round(ST.diagPx) + '</span> CSS px<br>' +
+      '推算屏幕尺寸：<span>' + fmt(wcm) + '×' + fmt(hcm) + '</span> cm　·　1 cm ≈ <span>' +
+        ST.ppc.toFixed(2) + '</span> px<br>' +
+      '状态：<span>' + (calibrated ? '已校准' : '按尺寸估算（未比对校准）') + '</span>';
+
+    $('#guessLine').innerHTML = '按分辨率推测：<b>' + fmt(ST.diagIn) + ' 英寸</b>' +
+      (ST.guessReason ? '（' + ST.guessReason + '）' : '') +
+      '，即对角线 ' + fmt(ST.diagIn * 2.54) + ' cm。如果不对，点上面的尺寸或直接填厘米；不想查型号就直接用 ② 瓶盖校准。';
+
+    buildBar();
+    syncCap();
+  }
+
+  /* 免尺校准：屏幕上的圆 = 参照物真实直径 */
+  function syncCap(){
+    var el = $('#capCircle');
+    if(!el) return;
+    var wrap = el.parentNode;
+    var avail = Math.max(80, (wrap.clientWidth || 240) - 24);
+    var real = ST.capCm * ST.ppc;
+    var shown = Math.min(real, avail);
+    el.style.width = shown.toFixed(1) + 'px';
+    el.style.height = shown.toFixed(1) + 'px';
+
+    var d = ST.capCm;
+    var name = (Math.abs(d - 8.56) < 0.02) ? '银行卡宽度' : (Math.abs(d - 21) < 0.02 ? 'A4 纸短边' : (Math.abs(d - 2.5) < 0.02 ? '一元硬币直径' : '瓶盖直径'));
+    $('#capTip').innerHTML = (shown < real - 0.5)
+      ? '屏幕太窄，圆圈已缩小显示，请改用 ③ 直尺方式校准。'
+      : '把' + name + '（' + fmt(d) + ' cm）贴在屏幕上，点按钮让圆圈刚好套住它。当前圆圈直径 ' + fmt(d) + ' cm ≈ ' + Math.round(real) + ' px。';
+  }
+
+  function stepCap(ratio){
+    ST.adjust = clamp(ST.adjust * (1 + ratio), 0.55, 1.8);
+    ST.calibrated = true;
+    refresh();
+  }
+
+  function refresh(rebuildChips){
+    computePPC();
+    if(ST.radiusCm > ST.maxRadiusCm) ST.radiusCm = Math.max(4, Math.floor(ST.maxRadiusCm));
+    syncSheet();
+    draw();
+    updateFoot();
+    savePrefs();
+  }
+
+  /* 清空本次打靶记录（每次打开页面都会执行一次） */
+  function resetSession(){
+    ST.hits.length = 0;
+    ANIM = null;
+    PARTS.length = 0;
+    updateHud(null);
+    updateFoot();
+  }
+
+  /* 自制确认弹窗（不使用 window.confirm / alert） */
+  var askCb = null, askNoCb = null;
+  function confirmBox(title, desc, onYes, onNo, yesText, noText){
+    $('#askTitle').textContent = title;
+    $('#askDesc').textContent = desc || '';
+    $('#askYes').textContent = yesText || '确定';
+    $('#askNo').textContent = noText || '取消';
+    askCb = onYes || null;
+    askNoCb = onNo || null;
+    $('#askScrim').hidden = false;
+  }
+  function closeAsk(ok){
+    if($('#askScrim').hidden) return;
+    $('#askScrim').hidden = true;
+    var cb = ok ? askCb : askNoCb;
+    askCb = null;
+    askNoCb = null;
+    if(cb) cb();
+  }
+
+  /* 调试：清除全部本地缓存 + 回到初始状态 */
+  function wipeAll(){
+    confirmBox('清除全部本地缓存？',
+      '页面会回到刚打开时的状态：尺寸估算、校准系数、瓶盖直径、靶盘设置、本次打靶记录都会清空。',
+      doWipe);
+  }
+
+  function doWipe(){
+    try{ localStorage.removeItem(KEY); }catch(e){}
+
+    ST.widthCm = 0;
+    ST.adjust = 1;
+    ST.capCm = 3;
+    ST.radiusCm = 10;
+    ST.ruler = true;
+    ST.calibrated = false;
+    ST.guessReason = '';
+    ST.diagIn = guessDiagonal();
+
+    computePPC();
+    if(ST.radiusCm > ST.maxRadiusCm) ST.radiusCm = Math.max(4, Math.floor(ST.maxRadiusCm));
+    resetSession();
+    syncSheet();
+    draw();
+    updateFoot();
+    toast('本地缓存已清除，已回到初始估算状态');
+  }
+
+  function openSheet(){
+    $('#scrim').hidden = false;
+    syncSheet();
+  }
+  function closeSheet(){
+    $('#scrim').hidden = true;
+    ST.calibrated = true;
+    savePrefs();
+    draw();
+  }
+
+  function showHint(){
+    var el = $('#hint');
+    el.classList.remove('hide');
+    setTimeout(function(){ el.classList.add('hide'); }, 20000);
+  }
+  function hideHint(){
+    $('#hint').classList.add('hide');
+  }
+
+  var toastTimer = null;
+  function toast(msg){
+    var el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove('on'); }, 2200);
+  }
+
+  /* ============ 事件绑定 ============ */
+  function bind(){
+    // 画布点击（用 pointer 事件兼容触摸屏与鼠标）
+    if(window.PointerEvent){
+      cvs.addEventListener('pointerdown', function(e){
+        if(e.button !== undefined && e.button !== 0) return;
+        handleTap(e.clientX, e.clientY);
+      }, { passive: true });
+    }else{
+      cvs.addEventListener('touchstart', function(e){
+        var t = e.changedTouches[0];
+        if(t) handleTap(t.clientX, t.clientY);
+      }, { passive: true });
+      cvs.addEventListener('mousedown', function(e){
+        handleTap(e.clientX, e.clientY);
+      });
+    }
+    cvs.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+    $('#btnSet').addEventListener('click', openSheet);
+    $('#btnClose').addEventListener('click', closeSheet);
+    $('#scrim').addEventListener('click', function(e){ if(e.target.id === 'scrim') closeSheet(); });
+
+    $('#btnUndo').addEventListener('click', function(){
+      if(!ST.hits.length){ toast('没有可撤销的记录'); return; }
+      ST.hits.pop();
+      updateHud(ST.hits[ST.hits.length - 1] || null);
+      updateFoot();
+      draw();
+    });
+
+    $('#btnWipe').addEventListener('click', wipeAll);
+
+    $('#askYes').addEventListener('click', function(){ closeAsk(true); });
+    $('#askNo').addEventListener('click', function(){ closeAsk(false); });
+    $('#askScrim').addEventListener('click', function(e){ if(e.target.id === 'askScrim') closeAsk(false); });
+    document.addEventListener('keydown', function(e){
+      if((e.key === 'Escape' || e.keyCode === 27) && !$('#askScrim').hidden) closeAsk(false);
+    }, true);
+
+    $('#btnClear').addEventListener('click', function(){
+      if(!ST.hits.length){ toast('记录已经是空的'); return; }
+      confirmBox('清空打靶记录？',
+        '本次投掷的 ' + ST.hits.length + ' 条记录会全部删除，无法恢复。',
+        function(){
+          ST.hits.length = 0;
+          ANIM = null;
+          PARTS.length = 0;
+          updateHud(null);
+          updateFoot();
+          draw();
+          toast('已清空打靶记录');
+        });
+    });
+
+    $('#btnFull').addEventListener('click', function(){
+      var el = document.documentElement;
+      try{
+        if(!document.fullscreenElement && !document.webkitFullscreenElement){
+          var fn = el.requestFullscreen || el.webkitRequestFullscreen;
+          if(!fn){ toast('此浏览器不支持网页全屏'); return; }
+          var r = fn.call(el, { navigationUI: 'hide' });
+          if(r && r.catch) r.catch(function(){ toast('全屏被拒绝，可直接使用'); });
+        }else{
+          var ex = document.exitFullscreen || document.webkitExitFullscreen;
+          if(ex) ex.call(document);
+        }
+      }catch(err){ toast('此浏览器不支持网页全屏'); }
+    });
+
+    // 屏幕尺寸选择
+    $('#diagCustom').addEventListener('change', function(){
+      var v = parseFloat(this.value);
+      if(v >= 5 && v <= 300){
+        ST.diagIn = v;
+        ST.widthCm = 0;
+        ST.adjust = 1;
+        $('#widthCm').value = '';
+        refresh();
+      }
+    });
+
+    // 用厘米输入屏幕对角线：cm → 英寸
+    function applyDiagCm(){
+      var cm = parseFloat($('#diagCm').value);
+      if(!(cm > 20) || cm > 400){ toast('请填屏幕对角线的厘米数（一般 60–250 cm）'); return; }
+      ST.diagIn = Math.round((cm / 2.54) * 10) / 10;
+      ST.widthCm = 0;
+      ST.adjust = 1;
+      ST.calibrated = true;
+      $('#widthCm').value = '';
+      refresh(true);
+      toast('屏幕对角线 ' + fmt(cm) + ' cm 已套用');
+    }
+    $('#diagCmApply').addEventListener('click', applyDiagCm);
+    $('#diagCm').addEventListener('keydown', function(e){
+      if(e.key === 'Enter' || e.keyCode === 13){ e.preventDefault(); applyDiagCm(); }
+    });
+
+    // 设置备份：导出 / 导入
+    $('#btnExport').addEventListener('click', exportSettings);
+    $('#btnImport').addEventListener('click', function(){
+      $('#importFile').value = '';
+      $('#importFile').click();
+    });
+    $('#importFile').addEventListener('change', function(){
+      var f = this.files && this.files[0];
+      if(f) importSettingsFromFile(f);
+    });
+
+    // 免尺校准（瓶盖 / 银行卡 / 硬币）
+    $('#capMinus5').addEventListener('click', function(){ stepCap(-0.05); });
+    $('#capMinus1').addEventListener('click', function(){ stepCap(-0.01); });
+    $('#capPlus1').addEventListener('click', function(){ stepCap(0.01); });
+    $('#capPlus5').addEventListener('click', function(){ stepCap(0.05); });
+    $('#capReset').addEventListener('click', function(){
+      ST.adjust = 1;
+      ST.widthCm = 0;
+      ST.calibrated = false;
+      if(!ST.guessReason) ST.diagIn = guessDiagonal();
+      $('#widthCm').value = '';
+      refresh();
+      toast('已恢复为按分辨率估算');
+    });
+    $('#capCm').addEventListener('change', function(){
+      var v = parseFloat(this.value);
+      if(isFinite(v) && v >= 1 && v <= 12){
+        ST.capCm = v;
+      }
+      this.value = ST.capCm;
+      refresh();
+    });
+
+    // 实测宽度
+    $('#widthCm').addEventListener('change', function(){
+      var v = parseFloat(this.value);
+      ST.widthCm = (v >= 5 && v <= 600) ? v : 0;
+      if(!ST.widthCm) this.value = '';
+      refresh();
+    });
+
+    // 标尺微调
+    $('#adjRange').addEventListener('input', function(){
+      ST.adjust = parseFloat(this.value);
+      $('#adjVal').textContent = '×' + ST.adjust.toFixed(2);
+      computePPC();
+      buildBar();
+      draw();
+      updateFoot();
+      savePrefs();
+    });
+
+    $('#radiusRange').addEventListener('input', function(){
+      setRadius(parseFloat(this.value));
+    });
+
+    $('#rulerToggle').addEventListener('change', function(){
+      ST.ruler = this.checked;
+      draw();
+      savePrefs();
+    });
+
+    $('#hint').addEventListener('click', function(){ openSheet(); });
+
+    // 尺寸变化
+    var resizeTimer = null;
+    window.addEventListener('resize', function(){
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function(){
+        var prevR = ST.radiusCm;
+        measure();
+        ST.radiusCm = prevR;
+        computePPC();
+        if($('#scrim').hidden === false) syncSheet();
+        updateHud(ST.hits[ST.hits.length - 1] || null);
+        updateFoot();
+        draw();
+      }, 120);
+    });
+    window.addEventListener('orientationchange', function(){
+      setTimeout(function(){ measure(); computePPC(); draw(); updateFoot(); }, 400);
+    });
+    document.addEventListener('fullscreenchange', function(){
+      setTimeout(function(){ measure(); computePPC(); draw(); updateFoot(); }, 300);
+    });
+  }
+
+  /* ============ 启动 ============ */
+  var hadPrefs = loadPrefs();
+  measure();                         // 拿到窗口 / 屏幕像素、DPR
+  if(!hadPrefs){
+    ST.diagIn = guessDiagonal();     // 首次打开：按分辨率自动推测一个常见尺寸
+    computePPC();
+  }else if(!ST.guessReason){
+    guessDiagonal();                 // 只为拿到推测说明文字（不改已保存的尺寸）
+  }
+  bind();
+  resetSession();          // 每次进入都是新的一局：清空上一次打靶记录
+  buildRadiusChips();
+  paintRadiusUI();         // 半径可能被屏幕尺寸夹过，先把「半径 / 外径」显示对齐
+  draw();
+  if(!ST.calibrated) showHint();
+
+})();
+</script>
+</body>
+</html>
