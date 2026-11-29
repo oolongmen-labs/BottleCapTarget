@@ -34,6 +34,28 @@
   .btn:active{background:rgba(255,255,255,.18)}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#04121f;font-weight:700}
   .btn.sm{padding:8px 11px;font-size:12.5px}
+  .btn:disabled{opacity:.4;cursor:default}
+
+  /* ================= 挑战模式：倒计时条 ================= */
+  .chbar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:7;
+    display:flex;align-items:center;gap:12px;padding:7px 10px 7px 14px;border-radius:14px;
+    background:rgba(12,22,38,.92);border:1px solid rgba(59,167,255,.45);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .chbar[hidden]{display:none}
+  .chbar .chTime{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;
+    color:#7fd3ff;letter-spacing:.5px;min-width:64px;text-align:center}
+  .chbar .chTime.warn{color:#ff8b8b}
+  .chbar .chStat{font-size:12px;color:#a9c4ea;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .chbar .chStat b{color:#e9efff;font-size:13px}
+
+  /* 成绩结算 */
+  .resGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px}
+  .resGrid div{padding:9px 6px;border-radius:11px;background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.08);text-align:center}
+  .resGrid span{display:block;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;color:#e9efff}
+  .resGrid i{display:block;font-style:normal;font-size:11px;color:#8ea0c4;margin-top:3px}
+  .resGrid .big span{font-size:26px;color:#ffd479}
 
   /* ================= 底部信息 ================= */
   .foot{position:fixed;left:14px;right:14px;bottom:10px;z-index:5;pointer-events:none;
@@ -141,6 +163,10 @@
     .btn{padding:7px 10px;font-size:12px;border-radius:9px}
     .hint{white-space:normal;max-width:calc(100% - 32px);text-align:center;font-size:12px;line-height:1.5}
     .foot{font-size:10.5px;left:10px;right:10px}
+    .chbar{left:8px;right:8px;top:64px;transform:none;justify-content:space-between;gap:8px}
+    .chbar .chTime{font-size:19px;min-width:56px}
+    .chbar .chStat{font-size:11px}
+    .resGrid span{font-size:17px}
   }
 </style>
 </head>
@@ -153,10 +179,17 @@
     <div class="sub" id="valSub">点击靶面测量距离</div>
   </div>
   <div class="tools">
+    <button class="btn" id="btnCh">挑战模式</button>
     <button class="btn" id="btnUndo">撤销</button>
     <button class="btn" id="btnFull">全屏</button>
     <button class="btn" id="btnSet">设置</button>
   </div>
+</div>
+
+<div class="chbar" id="chBar" hidden>
+  <span class="chTime" id="chTime">01:00</span>
+  <span class="chStat" id="chStat">投掷 <b>0</b> · 上靶 <b>0</b> · 总分 <b>0</b></span>
+  <button class="btn sm" id="chStop">结束</button>
 </div>
 
 <div class="hint" id="hint">首次使用：点「设置」，把圆圈调到和瓶盖一样大就行（不用尺子）</div>
@@ -284,6 +317,37 @@
   </div>
 </div>
 
+<div class="askScrim" id="chScrim" hidden>
+  <div class="ask">
+    <h3>挑战模式</h3>
+    <p>限时投掷：每投一次，靶心换一个新位置。时间到自己结算成绩。靶盘半径沿用当前设置（<b id="chRadius">10</b> cm）。</p>
+    <div class="chips" id="chDurChips" style="margin-top:12px"></div>
+    <div class="askBtns">
+      <button class="btn" id="chCancel">取消</button>
+      <button class="btn primary" id="chGo">开始挑战</button>
+    </div>
+  </div>
+</div>
+
+<div class="askScrim" id="resScrim" hidden>
+  <div class="ask">
+    <h3>挑战结束</h3>
+    <div class="resGrid">
+      <div class="big"><span id="resScore">0</span><i>总分</i></div>
+      <div><span id="resThrows">0</span><i>投掷</i></div>
+      <div><span id="resHits">0</span><i>上靶</i></div>
+      <div><span id="resRate">—</span><i>上靶率</i></div>
+      <div><span id="resAvg">—</span><i>平均 cm</i></div>
+      <div><span id="resBest">—</span><i>最佳 cm</i></div>
+    </div>
+    <p class="tip" id="resTip">—</p>
+    <div class="askBtns">
+      <button class="btn" id="resAgain">再来一局</button>
+      <button class="btn primary" id="resClose">关闭</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -313,10 +377,17 @@
     diagPx: 0, scrW: 0, scrH: 0,
     maxRadiusCm: 20,
     barCm: 10,
+    chDur: 60,           // 挑战模式默认时长（秒）
     guessReason: ''
   };
   var ANIM = null;          // 点击涟漪
   var PARTS = [];           // 祝贺彩片
+  var CH = {                // 挑战模式
+    on: false, finished: false,
+    dur: 60, endAt: 0, timer: null,
+    throws: 0, hits: 0, sum: 0, best: Infinity, points: 0,
+    moving: false, home: null, animState: null
+  };
   var PART_T = 0;
   var cheerTimer = null;
 
@@ -333,6 +404,7 @@
         if(p.capCm > 0) ST.capCm = p.capCm;
         if(p.radiusCm > 0 && p.ver === VER) ST.radiusCm = p.radiusCm;
         if(typeof p.ruler === 'boolean') ST.ruler = p.ruler;
+        if(p.chDur > 0 && CH_DURS.indexOf(p.chDur) >= 0) ST.chDur = p.chDur;
         if(p.calibrated) ST.calibrated = true;
         return true;
       }
@@ -344,7 +416,7 @@
       localStorage.setItem(KEY, JSON.stringify({
         ver: VER,
         diagIn: ST.diagIn, widthCm: ST.widthCm, adjust: ST.adjust, capCm: ST.capCm,
-        radiusCm: ST.radiusCm, ruler: ST.ruler, calibrated: ST.calibrated
+        radiusCm: ST.radiusCm, ruler: ST.ruler, calibrated: ST.calibrated, chDur: ST.chDur
       }));
     }catch(e){}
   }
@@ -783,6 +855,23 @@
   function stepAnim(){
     var need = false;
 
+    /* 挑战模式：靶心平滑移位 */
+    if(CH.animState){
+      var ap = (performance.now() - CH.animState.t0) / CH.animState.dur;
+      if(ap >= 1){
+        ST.cx = CH.animState.to.x;
+        ST.cy = CH.animState.to.y;
+        CH.animState = null;
+        CH.moving = false;
+        need = true;
+      }else{
+        var ae = 1 - Math.pow(1 - ap, 3);
+        ST.cx = CH.animState.from.x + (CH.animState.to.x - CH.animState.from.x) * ae;
+        ST.cy = CH.animState.from.y + (CH.animState.to.y - CH.animState.from.y) * ae;
+        need = true;
+      }
+    }
+
     if(ANIM){
       var e = (performance.now() - ANIM.t0) / 900;
       if(e >= 1){
@@ -865,8 +954,192 @@
     $('#cheer').classList.remove('on');
   }
 
+  /* ============ 挑战模式 ============ */
+  var CH_DURS = [30, 60, 90, 120];
+
+  function durText(sec){
+    if(sec % 60 === 0) return (sec / 60) + ' 分钟';
+    if(sec > 60) return (sec / 60).toFixed(1).replace('.0', '') + ' 分钟';
+    return sec + ' 秒';
+  }
+  function mmss(sec){
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
+  }
+
+  function buildDurChips(){
+    var box = $('#chDurChips');
+    if(!box) return;
+    box.innerHTML = '';
+    CH_DURS.forEach(function(v){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (v === ST.chDur ? ' on' : '');
+      b.textContent = durText(v);
+      b.addEventListener('click', function(){
+        ST.chDur = v;
+        savePrefs();
+        buildDurChips();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function chOpen(){
+    if(CH.on || !$('#resScrim').hidden) return;
+    $('#chRadius').textContent = fmt(ST.radiusCm);
+    buildDurChips();
+    $('#chScrim').hidden = false;
+  }
+
+  function chStart(){
+    var dur = ST.chDur;
+    $('#chScrim').hidden = true;
+    $('#resScrim').hidden = true;
+    CH.on = true;
+    CH.finished = false;
+    CH.dur = dur;
+    CH.throws = 0; CH.hits = 0; CH.sum = 0; CH.best = Infinity; CH.points = 0;
+    CH.moving = true;                       // 开局先挪一次，期间不接受点击
+    CH.home = { x: ST.cx, y: ST.cy };
+    CH.endAt = Date.now() + dur * 1000;
+    CH.animState = null;
+    ST.hits.length = 0;
+    ANIM = null; PARTS.length = 0;
+    hideCheer(); hideHint();
+
+    $('#chBar').hidden = false;
+    $('#btnCh').disabled = true;
+    $('#btnUndo').disabled = true;
+    $('#btnSet').disabled = true;
+    chPaint(dur * 1000);
+    updateHud(null);
+    updateFoot();
+    if(CH.timer) clearInterval(CH.timer);
+    CH.timer = setInterval(chTick, 200);
+    draw();
+    setTimeout(function(){ if(CH.on) chMove(); }, 60);
+    toast('挑战开始：' + durText(dur) + '，每投一次靶心换位置');
+  }
+
+  function chPaint(left){
+    var sec = Math.max(0, Math.ceil(left / 1000));
+    var el = $('#chTime');
+    el.textContent = mmss(sec);
+    if(sec <= 10) el.classList.add('warn'); else el.classList.remove('warn');
+    $('#chStat').innerHTML = '投掷 <b>' + CH.throws + '</b> · 上靶 <b>' + CH.hits + '</b> · 总分 <b>' + CH.points + '</b>';
+  }
+
+  function chTick(){
+    if(!CH.on) return;
+    var left = CH.endAt - Date.now();
+    chPaint(left);
+    if(left <= 0) chFinish(true);
+  }
+
+  /* 靶心可移动的区域：整块靶盘都要留在屏内，并避开顶部工具条和底部状态栏 */
+  function chBounds(){
+    var R = ST.radiusCm * ST.ppc;
+    var barEl = $('#chBar');
+    var barBottom = (barEl && !barEl.hidden) ? barEl.getBoundingClientRect().bottom : 0;
+    var padX = 16, padTop = Math.max(104, barBottom + 14), padBot = 96;
+    var loX = R + padX, hiX = ST.W - R - padX;
+    var loY = R + padTop, hiY = ST.H - R - padBot;
+    if(hiX < loX){ loX = hiX = (loX + hiX) / 2; }
+    if(hiY < loY){ loY = hiY = (loY + hiY) / 2; }
+    return { loX: loX, hiX: hiX, loY: loY, hiY: hiY };
+  }
+
+  function chPick(){
+    var b = chBounds(), best = null, bd = -1, i, x, y, d;
+    for(i = 0; i < 14; i++){
+      x = b.loX + Math.random() * (b.hiX - b.loX);
+      y = b.loY + Math.random() * (b.hiY - b.loY);
+      d = Math.sqrt((x - ST.cx) * (x - ST.cx) + (y - ST.cy) * (y - ST.cy));
+      if(d > bd){ bd = d; best = { x: x, y: y }; }
+    }
+    return best;
+  }
+
+  function chClamp(){
+    if(!CH.on) return;
+    var b = chBounds();
+    ST.cx = clamp(ST.cx, Math.min(b.loX, b.hiX), Math.max(b.loX, b.hiX));
+    ST.cy = clamp(ST.cy, Math.min(b.loY, b.hiY), Math.max(b.loY, b.hiY));
+  }
+
+  function animateCenter(to, dur){
+    CH.animState = { from: { x: ST.cx, y: ST.cy }, to: to, t0: performance.now(), dur: dur };
+    CH.moving = true;
+    requestAnimationFrame(draw);
+  }
+
+  function chMove(){
+    if(!CH.on) return;
+    var to = chPick();
+    ST.hits.length = 0;        // 靶心换位置了，旧落点不再有意义
+    ANIM = null;
+    animateCenter(to, 430);
+  }
+
+  function chRegister(hit){
+    CH.throws++;
+    if(hit.score > 0) CH.hits++;
+    CH.sum += hit.d;
+    if(hit.d < CH.best) CH.best = hit.d;
+    CH.points += hit.score;
+    CH.moving = true;                        // 先锁输入，让玩家看一眼落点再换靶
+    chPaint(CH.endAt - Date.now());
+    setTimeout(function(){
+      if(!CH.on) return;
+      chMove();
+    }, 260);
+  }
+
+  function chFinish(withResult){
+    if(!CH.on) return;
+    CH.on = false;
+    CH.finished = true;
+    if(CH.timer){ clearInterval(CH.timer); CH.timer = null; }
+    CH.animState = null;
+    $('#chBar').hidden = true;
+    $('#btnCh').disabled = false;
+    $('#btnUndo').disabled = false;
+    $('#btnSet').disabled = false;
+    hideCheer();
+    if(CH.home) animateCenter(CH.home, 420);
+    else CH.moving = false;
+    updateHud(null);
+    updateFoot();
+    if(withResult !== false) chResult();
+  }
+
+  function chResult(){
+    var t = CH.throws, i = CH.hits;
+    $('#resScore').textContent = CH.points;
+    $('#resThrows').textContent = t;
+    $('#resHits').textContent = i;
+    $('#resRate').textContent = t ? Math.round(i / t * 100) + '%' : '—';
+    $('#resAvg').textContent = t ? (CH.sum / t).toFixed(1) : '—';
+    $('#resBest').textContent = (t && CH.best < Infinity) ? CH.best.toFixed(1) : '—';
+    var tip;
+    if(!t){
+      tip = '这一局没投出去，再来一次吧。';
+    }else{
+      var avgScore = CH.points / t;
+      if(avgScore >= 9) tip = '平均每次 ' + avgScore.toFixed(1) + ' 分，稳得可以直接上台示范。';
+      else if(avgScore >= 7.5) tip = '平均每次 ' + avgScore.toFixed(1) + ' 分，手感很不错。';
+      else if(avgScore >= 5) tip = '平均每次 ' + avgScore.toFixed(1) + ' 分，再练几局会明显变稳。';
+      else tip = '平均每次 ' + avgScore.toFixed(1) + ' 分，先把落点稳住，再谈速度。';
+    }
+    $('#resTip').textContent = tip;
+    $('#resScrim').hidden = false;
+  }
+
   /* ============ 投掷 ============ */
   function handleTap(px, py){
+    if(CH.moving) return;                       // 靶心正在换位置，这一下不算
+    if(CH.on && Date.now() >= CH.endAt){ chFinish(true); return; }
     hideHint();
     var dx = (px - ST.cx) / ST.ppc;
     var dy = (py - ST.cy) / ST.ppc;
@@ -889,6 +1162,9 @@
     var hit = { x: dx, y: dy, d: d, score: score, t: Date.now() };
     ST.hits.push(hit);
     if(ST.hits.length > 60) ST.hits.shift();
+
+    if(CH.on) chRegister(hit);
+    else if(CH.finished) CH.finished = false;   // 普通投掷后收起上一局的成绩
 
     updateHud(hit);
     updateFoot();
@@ -948,6 +1224,21 @@
       '屏幕 ' + ST.scrW + '×' + ST.scrH + ' CSS px · DPR ' + (Math.round(ST.DPR * 100) / 100) +
       ' · 1 cm ≈ ' + ST.ppc.toFixed(1) + ' px · 屏幕约 ' + fmt(wcm) + '×' + fmt(hcm) + ' cm' +
       (okCal ? ' · 已校准' : ' · 未校准（点「设置」用瓶盖对一下）');
+
+    if(CH.on){
+      if(!CH.throws){ $('#footStats').textContent = '挑战进行中 · 还没投掷'; return; }
+      $('#footStats').innerHTML = '挑战中 · 投掷 <b>' + CH.throws + '</b> 次 · 上靶 <b>' + CH.hits +
+        '</b> 次 · 平均 <b>' + (CH.sum / CH.throws).toFixed(1) + '</b> cm · 最佳 <b>' +
+        (CH.best < Infinity ? CH.best.toFixed(1) : '—') + '</b> cm';
+      return;
+    }
+    if(CH.finished){
+      if(!CH.throws){ $('#footStats').textContent = '挑战结束 · 没有投掷记录'; return; }
+      $('#footStats').innerHTML = '挑战结束 · 投掷 <b>' + CH.throws + '</b> 次 · 上靶 <b>' + CH.hits +
+        '</b> 次 · 平均 <b>' + (CH.sum / CH.throws).toFixed(1) + '</b> cm · 最佳 <b>' +
+        (CH.best < Infinity ? CH.best.toFixed(1) : '—') + '</b> cm · 总分 <b>' + CH.points + '</b>';
+      return;
+    }
 
     var n = ST.hits.length;
     if(!n){ $('#footStats').textContent = '还没有投掷记录'; return; }
@@ -1136,6 +1427,9 @@
 
   /* 清空本次打靶记录（每次打开页面都会执行一次） */
   function resetSession(){
+    if(CH.on) chFinish(false);
+    CH.finished = false;
+    $('#chBar').hidden = true;
     ST.hits.length = 0;
     ANIM = null;
     PARTS.length = 0;
@@ -1239,6 +1533,14 @@
     }
     cvs.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
+    $('#btnCh').addEventListener('click', chOpen);
+    $('#chCancel').addEventListener('click', function(){ $('#chScrim').hidden = true; });
+    $('#chScrim').addEventListener('click', function(e){ if(e.target.id === 'chScrim') $('#chScrim').hidden = true; });
+    $('#chGo').addEventListener('click', chStart);
+    $('#chStop').addEventListener('click', function(){ chFinish(true); });
+    $('#resClose').addEventListener('click', function(){ $('#resScrim').hidden = true; });
+    $('#resAgain').addEventListener('click', function(){ $('#resScrim').hidden = true; chStart(); });
+
     $('#btnSet').addEventListener('click', openSheet);
     $('#btnClose').addEventListener('click', closeSheet);
     $('#scrim').addEventListener('click', function(e){ if(e.target.id === 'scrim') closeSheet(); });
@@ -1257,7 +1559,11 @@
     $('#askNo').addEventListener('click', function(){ closeAsk(false); });
     $('#askScrim').addEventListener('click', function(e){ if(e.target.id === 'askScrim') closeAsk(false); });
     document.addEventListener('keydown', function(e){
-      if((e.key === 'Escape' || e.keyCode === 27) && !$('#askScrim').hidden) closeAsk(false);
+      if(e.key === 'Escape' || e.keyCode === 27){
+        if(!$('#askScrim').hidden){ closeAsk(false); return; }
+        if(!$('#resScrim').hidden){ $('#resScrim').hidden = true; return; }
+        if(!$('#chScrim').hidden){ $('#chScrim').hidden = true; return; }
+      }
     }, true);
 
     $('#btnClear').addEventListener('click', function(){
@@ -1393,6 +1699,7 @@
         measure();
         ST.radiusCm = prevR;
         computePPC();
+        chClamp();
         if($('#scrim').hidden === false) syncSheet();
         updateHud(ST.hits[ST.hits.length - 1] || null);
         updateFoot();
@@ -1400,10 +1707,10 @@
       }, 120);
     });
     window.addEventListener('orientationchange', function(){
-      setTimeout(function(){ measure(); computePPC(); draw(); updateFoot(); }, 400);
+      setTimeout(function(){ measure(); computePPC(); chClamp(); draw(); updateFoot(); }, 400);
     });
     document.addEventListener('fullscreenchange', function(){
-      setTimeout(function(){ measure(); computePPC(); draw(); updateFoot(); }, 300);
+      setTimeout(function(){ measure(); computePPC(); chClamp(); draw(); updateFoot(); }, 300);
     });
   }
 
